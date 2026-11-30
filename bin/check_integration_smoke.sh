@@ -3,6 +3,8 @@ set -euo pipefail
 
 JULIA_PROJECT_DIR="${ELA_JULIA_PROJECT:-/home/jovyan/.julia_env}"
 
+python3 bin/check_julia_magic.py
+
 python3 - <<'PY'
 import LAFigureSpecs as lf
 import matrixlayout  # noqa: F401

@@ -11,7 +11,7 @@ import re
 from numbers import Number
 
 from IPython import get_ipython
-from IPython.display import Latex, Math, display
+from IPython.display import Latex, display
 
 os.environ.setdefault("JULIA_PROJECT", "/home/jovyan/.julia_env")
 os.environ.setdefault("JULIACALL_PROJECT", "/home/jovyan/.julia_env")
@@ -36,7 +36,7 @@ def _ensure_julia():
 
 
 # ------------------------------------------------------------------
-# Julia helpers (LAlatex is opt-in)
+# Julia display bridge and teaching helpers
 # ------------------------------------------------------------------
 
 def _initialize_julia(jl):
@@ -44,20 +44,58 @@ def _initialize_julia(jl):
 using PythonCall
 """)
 
-    jl.seval("""
-import PythonCall
+    jl.seval(r'''
+import Base64, REPL
 const _py_display = PythonCall.pyimport("IPython.display")
-function _py_display_latex(x)
-    s = String(x)
-    if startswith(strip(s), "\\$")
-        inner = strip(s)[2:end-1]
-        _py_display.display(_py_display.Math(inner))
-    else
-        _py_display.display(_py_display.Latex(s))
-    end
-    return x
+const _ela_display_mimes = (
+    "text/html", "text/latex", "image/svg+xml", "image/png", "image/jpeg",
+    "text/markdown", "text/plain",
+)
+
+struct ELANotebookDisplay <: AbstractDisplay end
+
+Base.displayable(::ELANotebookDisplay, ::MIME{mime}) where {mime} =
+    string(mime) in _ela_display_mimes
+
+function _ela_mime_data(mime, x)
+    io = IOBuffer()
+    show(IOContext(io, :limit => true), MIME(mime), x)
+    bytes = take!(io)
+    return mime in ("image/png", "image/jpeg") ? Base64.base64encode(bytes) : String(bytes)
 end
-""")
+
+function Base.display(::ELANotebookDisplay, x)
+    bundle = PythonCall.pybuiltins.dict()
+    bundle["text/plain"] = _ela_mime_data("text/plain", x)
+    for mime in _ela_display_mimes[1:end-1]
+        if showable(MIME(mime), x)
+            bundle[mime] = _ela_mime_data(mime, x)
+            break
+        end
+    end
+    _py_display.display(bundle; raw=true)
+    return nothing
+end
+
+function Base.display(::ELANotebookDisplay, mime::MIME, x)
+    displayable(ELANotebookDisplay(), mime) || throw(MethodError(display, (mime, x)))
+    bundle = PythonCall.pybuiltins.dict()
+    bundle[string(mime)] = _ela_mime_data(string(mime), x)
+    _py_display.display(bundle; raw=true)
+    return nothing
+end
+
+const _ela_notebook_display = ELANotebookDisplay()
+pushdisplay(_ela_notebook_display)
+
+function _ela_execute_cell(code::String)
+    value = Base.include_string(REPL.softscope, Main, code, "%%julia")
+    if value !== nothing && !REPL.ends_with_semicolon(code)
+        display(_ela_notebook_display, value)
+    end
+    return nothing
+end
+''')
 
     jl.seval("""
 using LAlatex, LinearAlgebra, LaTeXStrings, Random
@@ -121,8 +159,6 @@ def l_show(*args, **kwargs):
     raw = _mathjax_text_fallback(raw)
     display(Latex(raw))
     return None
-
- # Avoid binding jl.l_show into Julia Main to prevent conflicts with LAlatex.
 
 
 def _convert_args(args):
@@ -202,16 +238,11 @@ def _mathjax_text_fallback(latex_string):
 
 def julia(line, cell):
     """
-    Execute Julia code in the Python kernel.
+    Execute Julia code, displaying its final value unless terminated by `;`.
     """
     jl = _ensure_julia()
-    cell = re.sub(r'^\s*using\s+LAlatex\s*$', 'import LAlatex', cell, flags=re.MULTILINE)
-    cell = re.sub(r'(?<![\w\.])l_show\(', 'LAlatex.L_show(', cell)
-    cell = re.sub(r'(?<![\w\.])display\(', '_py_display_latex(', cell)
-    if 'L"' in cell or '@L_str' in cell:
-        jl.seval("using LaTeXStrings")
-    wrapped = "begin\n" + cell + "\n; nothing\nend"
-    return jl.seval(wrapped)
+    jl._ela_execute_cell(cell)
+    return None
 
 
 ip = get_ipython()

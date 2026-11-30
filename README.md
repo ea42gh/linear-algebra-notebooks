@@ -80,6 +80,10 @@ units, distance identities, unequal-dimension containment, and heatmap/slice
 coordinates at several resolutions.
 It also constructs the Panel models; full notebook execution is a separate check.
 
+Run `python bin/check_julia_magic.py` in the course environment to check the
+Julia/IPython display bridge. These tests use actual Julia calls and capture
+the resulting IPython MIME output; they also run in the integration smoke check.
+
 The default local image is `la-course:1.1`. Override it with
 `NOTEBOOK_CHECK_IMAGE=...` when testing another image tag.
 
@@ -88,6 +92,29 @@ Course builds use `COURSE_VERSION=1.1` and also tag the image as `latest` and
 with its Julia/Python runtime versions. Override `COURSE_VERSION` for a future
 release, for example `make la_course COURSE_VERSION=1.2`. The base-image
 `VERSION` remains independent and defaults to `1.0`.
+
+## Julia Cells in the Python Kernel
+
+The course environment provides `%%julia` cells within the Python kernel.
+The final value is displayed automatically using Julia's MIME representations,
+including LaTeX, HTML, images, and ordinary text:
+
+```julia
+%%julia
+U = [1//2 0; 0 1//3]
+l_show(L"U = ", U)
+```
+
+A trailing `;` suppresses automatic output. Use `display(...)` to show an
+intermediate value or several results within one cell. An explicit display
+still appears when the cell ends with `;`. A final `display(...)` returns
+`nothing`, so it produces no duplicate output. Julia source is evaluated
+without rewriting function calls, and top-level loops use Julia REPL soft scope.
+The Python-cell `l_show(...)` helper continues to display immediately.
+
+After updating `binder/10-julia-magic.py` in a running container, also update
+`/home/jovyan/.ipython/profile_default/startup/10-julia-magic.py` and restart
+the notebook kernel. Updating those files does not update the saved image.
 
 ## Update the Repository
 
