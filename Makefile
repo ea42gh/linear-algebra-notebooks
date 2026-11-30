@@ -18,7 +18,7 @@ DOCKER_CACHE_FLAG := --no-cache
 endif
 DEPENDENCY_LOCK_IMAGE ?= python:$(PYTHON_LOCK_VERSION)-slim
 BINDER_PYTHON_BUILD_DEPS ?= build-essential graphviz-dev libcairo2-dev libpango1.0-dev pkg-config
-NOTEBOOK_CHECK_IMAGE ?= $(IMAGE_LA_COURSE):$(VERSION)
+NOTEBOOK_CHECK_IMAGE ?= $(IMAGE_LA_COURSE):$(COURSE_VERSION)
 NOTEBOOK_DOCKER_USER ?= jovyan
 NOTEBOOK_DIR ?= notebooks
 NOTEBOOK_TIMEOUT ?= 600
@@ -29,6 +29,8 @@ NOTEBOOK_RESUME_FROM ?=
 NOTEBOOK_CONTAINER ?= ela-notebook-check
 
 VERSION ?= 1.0
+# Course releases are independent of the Julia/Python/Jupyter base images.
+COURSE_VERSION ?= 1.1
 JULIA_VERSION  ?= 1.10.12
 PYTHON_VERSION ?= 3.13.15
 PYTHON_LOCK_VERSION ?= 3.13
@@ -106,20 +108,20 @@ l_la_course:
 	  $(DOCKER_BUILD) -f binder/Dockerfile.la_course \
 	  --build-arg BASE_IMAGE=$(IMAGE_JUPYTER):$(RUNTIME_TAG) \
 	  --build-arg JULIA_PRECOMPILE_TASKS=$(JULIA_PRECOMPILE_TASKS) \
-	  -t $(IMAGE_LA_COURSE):$(VERSION) -t  $(IMAGE_LA_COURSE):$(RUNTIME_TAG) \
+	  -t $(IMAGE_LA_COURSE):$(COURSE_VERSION) -t $(IMAGE_LA_COURSE):latest -t $(IMAGE_LA_COURSE):$(RUNTIME_TAG) \
 	  --progress=plain $(DOCKER_CACHE_FLAG) --load .
 	@echo "<DONE> l_la_course $(TIMESTAMP)"
 
 
 l_la_course_run:
-	docker run --rm -it $(IMAGE_LA_COURSE):$(VERSION) bash
+	docker run --rm -it $(IMAGE_LA_COURSE):$(COURSE_VERSION) bash
 	@echo "<DONE> l_la_course $(TIMESTAMP)"
 
 l_ci_la_course:
 	  $(DOCKER_BUILDX_BUILD) -f binder/Dockerfile.la_course \
 	  --build-arg BASE_IMAGE=$(CI_BASE_IMAGE) \
 	  --build-arg JULIA_PRECOMPILE_TASKS=$(JULIA_PRECOMPILE_TASKS) \
-	  -t $(IMAGE_LA_COURSE):$(VERSION) \
+	  -t $(IMAGE_LA_COURSE):$(COURSE_VERSION) -t $(IMAGE_LA_COURSE):latest \
 	  --progress=plain --load .
 	@echo "<DONE> l_ci_la_course $(TIMESTAMP)"
 
@@ -160,7 +162,7 @@ la_course:
 	$(DOCKER_BUILDX_BUILD) --platform linux/arm64,linux/amd64 -f binder/Dockerfile.la_course \
 	  --build-arg BASE_IMAGE=ea42gh/$(IMAGE_JUPYTER):$(RUNTIME_TAG) \
 	  --build-arg JULIA_PRECOMPILE_TASKS=$(JULIA_PRECOMPILE_TASKS) \
-	  -t ea42gh/$(IMAGE_LA_COURSE):$(VERSION) -t ea42gh/$(IMAGE_LA_COURSE):$(RUNTIME_TAG) \
+	  -t ea42gh/$(IMAGE_LA_COURSE):$(COURSE_VERSION) -t ea42gh/$(IMAGE_LA_COURSE):latest -t ea42gh/$(IMAGE_LA_COURSE):$(RUNTIME_TAG) \
 	  --progress=plain $(DOCKER_CACHE_FLAG) --push .
 	@echo "<DONE> la_course $(TIMESTAMP)"
 
@@ -270,6 +272,7 @@ help:
 
 info:
 	@echo "VERSION        = $(VERSION)"
+	@echo "COURSE_VERSION = $(COURSE_VERSION)"
 	@echo "JULIA_VERSION  = $(JULIA_VERSION)"
 	@echo "PYTHON_VERSION = $(PYTHON_VERSION)"
 	@echo "RUNTIME_TAG    = $(RUNTIME_TAG)"
@@ -279,17 +282,18 @@ info:
 	@echo "DEPENDENCY_LOCK_IMAGE = $(DEPENDENCY_LOCK_IMAGE)"
 # =======================================================================================================
 push:
-	docker tag $(IMAGE_LA_COURSE):$(VERSION) ea42gh/$(IMAGE_LA_COURSE):$(VERSION)-$(ARCH_SUFFIX)
+	docker tag $(IMAGE_LA_COURSE):$(COURSE_VERSION) ea42gh/$(IMAGE_LA_COURSE):$(COURSE_VERSION)-$(ARCH_SUFFIX)
 	docker tag $(IMAGE_LA_COURSE):$(RUNTIME_TAG) ea42gh/$(IMAGE_LA_COURSE):$(RUNTIME_TAG)-$(ARCH_SUFFIX)
-	docker push ea42gh/$(IMAGE_LA_COURSE):$(VERSION)-$(ARCH_SUFFIX)
+	docker push ea42gh/$(IMAGE_LA_COURSE):$(COURSE_VERSION)-$(ARCH_SUFFIX)
 	docker push ea42gh/$(IMAGE_LA_COURSE):$(RUNTIME_TAG)-$(ARCH_SUFFIX)
-	docker buildx imagetools create -t ea42gh/$(IMAGE_LA_COURSE):$(VERSION) \
-	    ea42gh/$(IMAGE_LA_COURSE):$(VERSION)-amd64 \
-	    ea42gh/$(IMAGE_LA_COURSE):$(VERSION)-arm64
+	docker buildx imagetools create -t ea42gh/$(IMAGE_LA_COURSE):$(COURSE_VERSION) -t ea42gh/$(IMAGE_LA_COURSE):latest \
+	    ea42gh/$(IMAGE_LA_COURSE):$(COURSE_VERSION)-amd64 \
+	    ea42gh/$(IMAGE_LA_COURSE):$(COURSE_VERSION)-arm64
 	docker buildx imagetools create -t ea42gh/$(IMAGE_LA_COURSE):$(RUNTIME_TAG) \
 	    ea42gh/$(IMAGE_LA_COURSE):$(RUNTIME_TAG)-amd64 \
 	    ea42gh/$(IMAGE_LA_COURSE):$(RUNTIME_TAG)-arm64
-	docker buildx imagetools inspect ea42gh/$(IMAGE_LA_COURSE):$(VERSION)
+	docker buildx imagetools inspect ea42gh/$(IMAGE_LA_COURSE):$(COURSE_VERSION)
+	docker buildx imagetools inspect ea42gh/$(IMAGE_LA_COURSE):latest
 	docker buildx imagetools inspect ea42gh/$(IMAGE_LA_COURSE):$(RUNTIME_TAG)
-	docker buildx imagetools inspect ea42gh/$(IMAGE_LA_COURSE):$(VERSION)-$(ARCH_SUFFIX)
+	docker buildx imagetools inspect ea42gh/$(IMAGE_LA_COURSE):$(COURSE_VERSION)-$(ARCH_SUFFIX)
 	docker buildx imagetools inspect ea42gh/$(IMAGE_LA_COURSE):$(RUNTIME_TAG)-$(ARCH_SUFFIX)

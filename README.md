@@ -73,8 +73,21 @@ make check_integration_smoke_docker
 make check_notebooks_docker
 ```
 
-The default local image is `la-course:1.0`. Override it with
+For the subspace-distance notebook, run `python bin/check_kplane_distances.py`
+in the course environment. This executes the notebook's Python definitions and
+checks small-angle accuracy and formatting, principal-vector pairing, camera
+units, distance identities, unequal-dimension containment, and heatmap/slice
+coordinates at several resolutions.
+It also constructs the Panel models; full notebook execution is a separate check.
+
+The default local image is `la-course:1.1`. Override it with
 `NOTEBOOK_CHECK_IMAGE=...` when testing another image tag.
+
+Publish the multi-architecture course image to Docker Hub with `make la_course`.
+Course builds use `COURSE_VERSION=1.1` and also tag the image as `latest` and
+with its Julia/Python runtime versions. Override `COURSE_VERSION` for a future
+release, for example `make la_course COURSE_VERSION=1.2`. The base-image
+`VERSION` remains independent and defaults to `1.0`.
 
 ## Update the Repository
 
