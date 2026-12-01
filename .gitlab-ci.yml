@@ -26,6 +26,11 @@ ela-course:
     - make check_deps_lock
     - make l_ci_la_course IMAGE_LA_COURSE=la-course-ci
     - make check_integration_smoke_docker NOTEBOOK_CHECK_IMAGE=la-course-ci:1.0
+    - make check_grassmannian_docker NOTEBOOK_CHECK_IMAGE=la-course-ci:1.0 GRASSMANNIAN_CHECK_ARGS=--execute
+  artifacts:
+    when: always
+    paths:
+      - artifacts/grassmannian/
   rules:
     - if: '$CI_COMMIT_BRANCH == "master"'
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'

@@ -84,6 +84,35 @@ Run `python bin/check_julia_magic.py` in the course environment to check the
 Julia/IPython display bridge. These tests use actual Julia calls and capture
 the resulting IPython MIME output; they also run in the integration smoke check.
 
+Validate the three Grassmannian notebooks in the course environment with:
+
+```bash
+make check_grassmannian
+make check_grassmannian GRASSMANNIAN_CHECK_ARGS=--execute
+```
+
+The first command runs API checks and the Intro, optimization, and Applications
+regression scripts. They check exact/numerical worked examples, geodesic
+invariants, derivatives and stopping criteria, clustering inputs, reproducible
+controls, complex projector displays, and spectral/angle diagnostics. The second
+also executes all three notebooks in separate fresh kernels. It saves executed
+copies and `execution.json` under `artifacts/grassmannian/`; source notebooks
+are not overwritten. Pass `--report-dir PATH` or `--timeout SECONDS` through
+`GRASSMANNIAN_CHECK_ARGS` to change execution settings.
+
+Use `make check_grassmannian_docker GRASSMANNIAN_CHECK_ARGS=--execute` to run
+against `NOTEBOOK_CHECK_IMAGE`. CI runs this target against its newly built
+course image and retains the execution reports. Browser rendering and live
+widget interaction require a separate browser check; numerical/model tests and
+kernel execution alone do not establish that JavaScript or math rendered.
+
+For a browser review, run `python bin/grassmannian_gallery.py` in the course
+environment and open `http://127.0.0.1:5006/intro` (also available:
+`optimization`, `geometry`, `beamforming`, `clustering`, and `interpolation`).
+The gallery loads the notebook definitions and text directly. Its optimization
+curve uses the actual Julia implementation. Review the Course text tabs,
+expand the worked answers, and exercise the controls before publishing.
+
 The default local image is `la-course:1.1`. Override it with
 `NOTEBOOK_CHECK_IMAGE=...` when testing another image tag.
 

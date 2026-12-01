@@ -25,6 +25,7 @@ NOTEBOOK_TIMEOUT ?= 600
 NOTEBOOK_STARTUP_TIMEOUT ?= 180
 NOTEBOOK_REPORT_DIR ?= artifacts/notebook-check
 NOTEBOOK_ONLY ?=
+GRASSMANNIAN_CHECK_ARGS ?=
 NOTEBOOK_RESUME_FROM ?=
 NOTEBOOK_CONTAINER ?= ela-notebook-check
 
@@ -231,6 +232,15 @@ check_python_deps_lock:
 check_notebook_api:
 	$(PYTHON) bin/check_notebook_api.py $(NOTEBOOK_DIR)
 
+.PHONY: check_grassmannian check_grassmannian_docker
+check_grassmannian:
+	$(PYTHON) bin/check_grassmannian.py $(GRASSMANNIAN_CHECK_ARGS)
+
+check_grassmannian_docker:
+	docker run --rm --user $(NOTEBOOK_DOCKER_USER) \
+	  -v "$(CURDIR):/work" -w /work $(NOTEBOOK_CHECK_IMAGE) \
+	  python3 bin/check_grassmannian.py $(GRASSMANNIAN_CHECK_ARGS)
+
 check_notebooks: check_notebook_api
 	bash bin/check_notebooks.sh $(NOTEBOOK_DIR) $(NOTEBOOK_TIMEOUT) $(NOTEBOOK_REPORT_DIR) $(NOTEBOOK_STARTUP_TIMEOUT) "$(NOTEBOOK_ONLY)" "$(NOTEBOOK_RESUME_FROM)"
 
@@ -266,6 +276,7 @@ help:
 	@echo " julia python pluto jupyter la_course chain"
 	@echo " refresh_deps refresh_python_deps refresh_python_deps_local check_deps_lock"
 	@echo " check_notebook_api check_notebooks check_notebooks_docker check_integration_smoke check_integration_smoke_docker"
+	@echo " check_grassmannian check_grassmannian_docker (GRASSMANNIAN_CHECK_ARGS=--execute)"
 	@echo "   Optional: NOTEBOOK_ONLY=foo.ipynb NOTEBOOK_RESUME_FROM=foo.ipynb NOTEBOOK_STARTUP_TIMEOUT=180"
 	@echo " list list_images git check_git"
 	@echo " info"
