@@ -12,13 +12,14 @@ import panel as pn
 import param
 import plotly.graph_objects as go
 from scipy.linalg import subspace_angles
+from scipy.spatial.transform import Rotation as R
 
 
 class GeodesicChecks(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         pn.extension("plotly")
-        namespace = dict(np=np, pn=pn, param=param, go=go)
+        namespace = dict(np=np, pn=pn, param=param, go=go, R=R)
         notebook = json.loads(cls.notebook.read_text(encoding="utf-8"))
         cls.cells = notebook["cells"]
         source = next("".join(c["source"]) for c in notebook["cells"]
@@ -30,6 +31,21 @@ class GeodesicChecks(unittest.TestCase):
                       if "class Gr_1_2_Viewer(" in "".join(c["source"]))
         exec(compile(ast.parse(source), str(cls.notebook), "exec"), namespace)
         cls.line_class = namespace["Gr_1_2_Viewer"]
+        source = next("".join(c["source"]) for c in cls.cells
+                      if "class Gr_2_3_Viewer(" in "".join(c["source"]))
+        exec(compile(ast.parse(source), str(cls.notebook), "exec"), namespace)
+        cls.plane_class = namespace["Gr_2_3_Viewer"]
+
+    def test_plane_rotation_and_principal_angle_are_distinguished(self):
+        for degrees in (-180, -90, -30, 0, 30, 90, 150, 180):
+            viewer = self.plane_class(theta_2=10*degrees)
+            alpha = np.deg2rad(degrees)
+            principal = np.rad2deg(np.arccos(np.clip(abs(np.cos(alpha)), 0, 1)))
+            self.assertEqual(viewer.fig_pane.object.layout.title.text,
+                             f"Largest principal angle: θ = {principal:.2f}°")
+            self.assertIn(rf"\alpha &= {degrees:.1f}^\circ", viewer.latex_pane.object)
+            expected_norm = np.sqrt(2)*abs(np.sin(alpha))
+            self.assertIn(rf"\Vert_F &= {expected_norm:.2f}", viewer.latex_pane.object)
 
     def test_line_viewer_controls_and_formula(self):
         viewer = self.line_class()

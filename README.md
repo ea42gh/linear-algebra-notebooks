@@ -94,7 +94,9 @@ make check_grassmannian GRASSMANNIAN_CHECK_ARGS=--execute
 The first command runs API checks and the Intro, optimization, and Applications
 regression scripts. They check exact/numerical worked examples, geodesic
 invariants, derivatives and stopping criteria, clustering inputs, reproducible
-controls, complex projector displays, and spectral/angle diagnostics. The second
+controls, complex projector displays, and spectral/angle diagnostics. The
+single-step geometry demo is also checked against the Julia optimizer, including
+normalization, stationary points, and an oversized step that increases loss. The second
 also executes all three notebooks in separate fresh kernels. It saves executed
 copies and `execution.json` under `artifacts/grassmannian/`; source notebooks
 are not overwritten. Pass `--report-dir PATH` or `--timeout SECONDS` through
@@ -108,7 +110,9 @@ kernel execution alone do not establish that JavaScript or math rendered.
 
 For a browser review, run `python bin/grassmannian_gallery.py` in the course
 environment and open `http://127.0.0.1:5006/intro` (also available:
-`optimization`, `geometry`, `beamforming`, `clustering`, and `interpolation`).
+`optimization`, `geometry`, `beamforming`, `clustering`, `interpolation`, and
+`spectral_gap`). The spectral-gap comparison isolates how channel eigenvalue
+separation changes power loss at the same angular error.
 The gallery loads the notebook definitions and text directly. Its optimization
 curve uses the actual Julia implementation. Review the Course text tabs,
 expand the worked answers, and exercise the controls before publishing.

@@ -102,7 +102,13 @@ def optimization():
     losses = list(checks.jl.seval("ex()"))
     curve = hv.Curve((np.arange(len(losses)), losses), 'Iteration', 'Loss').opts(
         width=700, height=350, tools=['hover'], title='Actual Julia Optimization Loss')
-    return pn.Column(pn.Tabs(("Computation", pn.Column(curve)), ("Course text", course_text(notebook)), dynamic=True))
+    demo = definitions(notebook)["GrassmannStepDemo"]()
+    state = state_pane(
+        lambda: dict(angle=demo.angle_deg, step_size=demo.step_size,
+                     loss_after=demo.step_data(demo.angle_deg, demo.step_size)["loss_after"]),
+        demo.param.angle_deg, demo.param.step_size)
+    return pn.Column(pn.Tabs(("Computation", pn.Column(demo, curve)),
+                             ("Course text", course_text(notebook)), dynamic=True), state)
 
 
 def geometry():
@@ -140,6 +146,17 @@ def clustering():
     return pn.Column(demo, state_pane(lambda: dict(seed=demo.seed), demo.param.seed))
 
 
+def spectral_gap():
+    notebook = notebook_data("GrassmannianApplications.ipynb")
+    demo = definitions(notebook)["SpectralGapDemo"]()
+    return pn.Column(pn.Tabs(("Comparison", pn.Column(demo)),
+                             ("Course text", course_text(notebook)), dynamic=True),
+                     state_pane(lambda: dict(
+                         angle=demo.angle_deg, gap=demo.comparison_gap,
+                         loss=demo.measure(demo.angle_deg, demo.comparison_gap)["loss"]),
+                         demo.param.angle_deg, demo.param.comparison_gap))
+
+
 def interpolation():
     notebook = notebook_data("GrassmannianApplications.ipynb")
     demo = definitions(notebook)["GrassmannInterpolationDemo"]()
@@ -155,7 +172,8 @@ if __name__ == "__main__":
                         help="allowed browser host:port (repeat for additional origins)")
     args = parser.parse_args()
     pn.serve(dict(intro=intro, optimization=optimization, geometry=geometry,
-                  beamforming=beamforming, clustering=clustering, interpolation=interpolation),
+                  beamforming=beamforming, clustering=clustering, interpolation=interpolation,
+                  spectral_gap=spectral_gap),
              port=args.port, address=args.address,
              websocket_origin=args.websocket_origin or [f"127.0.0.1:{args.port}", f"localhost:{args.port}"],
              show=False)

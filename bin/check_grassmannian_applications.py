@@ -15,7 +15,7 @@ import numpy as np
 import panel as pn
 import param
 import plotly.graph_objects as go
-from scipy.linalg import qr, svd
+from scipy.linalg import qr, svd, subspace_angles
 from scipy.optimize import linear_sum_assignment
 from sklearn.cluster import SpectralClustering, KMeans
 from sklearn.decomposition import PCA
@@ -32,7 +32,7 @@ class SuppliedBatchChecks(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        pn.extension("plotly")
+        pn.extension("plotly", "katex")
         hv.extension("bokeh", logo=False)
         notebook = json.loads(cls.notebook.read_text(encoding="utf-8"))
         source = next("".join(c["source"]) for c in notebook["cells"]
@@ -56,6 +56,11 @@ class SuppliedBatchChecks(unittest.TestCase):
         exec(compile(ast.Module(body=definitions, type_ignores=[]), str(cls.notebook), "exec"), namespace)
         cls.beamforming_class = namespace["BeamformingDemo"]
         source = next("".join(c["source"]) for c in notebook["cells"]
+                      if "class SpectralGapDemo(" in "".join(c["source"]))
+        definitions = [node for node in ast.parse(source).body if isinstance(node, ast.ClassDef)]
+        exec(compile(ast.Module(body=definitions, type_ignores=[]), str(cls.notebook), "exec"), namespace)
+        cls.spectral_gap_class = namespace["SpectralGapDemo"]
+        source = next("".join(c["source"]) for c in notebook["cells"]
                       if "class GrassmannInterpolationDemo(" in "".join(c["source"]))
         definitions = [node for node in ast.parse(source).body if isinstance(node, ast.ClassDef)]
         exec(compile(ast.Module(body=definitions, type_ignores=[]), str(cls.notebook), "exec"), namespace)
@@ -71,6 +76,58 @@ class SuppliedBatchChecks(unittest.TestCase):
                                + .002 * rng.normal(size=(8, 16))).T)
                 labels.append(label)
         return bases, groups, np.asarray(labels)
+
+    def test_spectral_gap_worked_comparison(self):
+        for gap, power, loss in ((5, 31/4, 5/4), (1, 35/4, 1/4)):
+            d = self.spectral_gap_class.measure(30, gap)
+            np.testing.assert_allclose([d["optimum"], d["power"], d["loss"]],
+                                       [9, power, loss], atol=1e-14)
+            phase = np.exp(0.7j)
+            np.testing.assert_allclose(np.linalg.norm(d["H"] @ (phase*d["u"]))**2,
+                                       power, atol=1e-14)
+
+    def test_spectral_gap_limits_and_display(self):
+        for gap in (0, 1e-8, 1, 5):
+            for angle in (0, 1e-8, 30, 90):
+                d = self.spectral_gap_class.measure(angle, gap)
+                np.testing.assert_allclose(d["u"] @ d["u"], 1, atol=1e-14)
+                np.testing.assert_allclose(d["loss"], gap*np.sin(np.deg2rad(angle))**2, atol=1e-14)
+                np.testing.assert_allclose(d["power"]+d["loss"], d["optimum"], atol=1e-14)
+                self.assertGreaterEqual(d["loss"], 0)
+        demo = self.spectral_gap_class()
+        self.assertIsNotNone(pn.panel(demo).get_root())
+        for gap in (0, 1, 5):
+            demo.param.update(comparison_gap=gap, angle_deg=90)
+            plot = demo.view()
+            curves = plot.traverse(lambda x: x, [hv.Curve])
+            curve = next(c for c in curves if c.label == "Comparison channel")
+            np.testing.assert_allclose(curve.dimension_values("Power loss")[-1], gap, atol=1e-14)
+            hv.renderer("bokeh").get_plot(plot)
+
+    def test_multistream_power_angle_bounds(self):
+        rng = np.random.default_rng(92)
+        H = rng.normal(size=(5, 6)) + 1j*rng.normal(size=(5, 6))
+        A = H.conj().T @ H
+        values, vectors = np.linalg.eigh(A)
+        values, vectors = values[::-1], vectors[:, ::-1]
+        singular = np.linalg.svd(H, compute_uv=False)
+        for k in (1, 2, 4):
+            target = vectors[:, :k]
+            random_basis = np.linalg.qr(rng.normal(size=(6, k))+1j*rng.normal(size=(6, k)))[0]
+            for U in (target, random_basis):
+                angles = subspace_angles(target, U)
+                s = np.sum(np.sin(angles)**2)
+                a = np.sum(np.abs(vectors.conj().T @ U)**2, axis=1)
+                np.testing.assert_allclose(np.sum(1-a[:k]), s, atol=1e-14)
+                np.testing.assert_allclose(np.sum(a[k:]), s, atol=1e-14)
+                loss = np.sum(singular[:k]**2)-np.linalg.norm(H @ U, "fro")**2
+                self.assertGreaterEqual(loss+1e-10, (values[k-1]-values[k])*s)
+                self.assertLessEqual(loss, (values[0]-values[-1])*s+1e-10)
+        # A tied cutoff admits distinct optimal lines with nonzero separation.
+        H = 3*np.eye(2)
+        U, V = np.eye(2)[:, :1], np.eye(2)[:, 1:]
+        self.assertGreater(subspace_angles(U, V)[0], 1)
+        np.testing.assert_allclose(np.linalg.norm(H @ U)**2, np.linalg.norm(H @ V)**2)
 
     def test_reconstruction_and_batch_order(self):
         demo = self.demo_class(n=8, k=2, clusters=3)
@@ -312,6 +369,20 @@ class SuppliedBatchChecks(unittest.TestCase):
         np.testing.assert_allclose(finite_difference, np.vdot(G, E).real, rtol=1e-6)
         tangent = demo.project_to_tangent(U, G)
         np.testing.assert_allclose(U.conj().T @ tangent, 0, atol=2e-14)
+        # Check the full quadratic expansion and its restriction to tangent directions.
+        A = H.conj().T @ H
+        for direction in (E, 1j * E, tangent):
+            linear = 2 * np.trace(U.conj().T @ A @ direction).real
+            quadratic = np.trace(direction.conj().T @ A @ direction).real
+            epsilon = 0.003
+            np.testing.assert_allclose(
+                objective(U + epsilon*direction),
+                objective(U) + epsilon*linear + epsilon**2*quadratic, rtol=1e-13,
+            )
+        np.testing.assert_allclose(np.vdot(G, tangent).real,
+                                   np.linalg.norm(tangent, "fro")**2, atol=1e-11)
+        E_tangent = demo.project_to_tangent(U, E)
+        np.testing.assert_allclose(np.vdot(G - tangent, E_tangent).real, 0, atol=2e-13)
         transformed = demo.project_to_tangent(U @ Q, demo.hermitian_gradient(H, U @ Q))
         np.testing.assert_allclose(transformed, tangent @ Q, atol=2e-13)
         np.testing.assert_allclose(objective(U @ Q), objective(U), atol=2e-13)

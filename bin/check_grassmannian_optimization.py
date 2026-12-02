@@ -2,9 +2,15 @@
 """Check the actual Julia loss, gradient, and optimizer from the course notebook."""
 
 import argparse
+import ast
 import json
 import unittest
 from pathlib import Path
+
+import holoviews as hv
+import numpy as np
+import panel as pn
+import param
 
 
 class OptimizationChecks(unittest.TestCase):
@@ -22,6 +28,62 @@ class OptimizationChecks(unittest.TestCase):
         jl.seval("using LinearAlgebra, Random")
         jl.seval("function _ela_gradient_problem(T)\n" + definitions + "\nreturn f, grad_f\nend")
         jl.seval(optimizer)
+        pn.extension("katex")
+        hv.extension("bokeh", logo=False)
+        source = next(s for s in sources if "class GrassmannStepDemo(" in s)
+        tree = ast.parse(source)
+        classes = [node for node in tree.body if isinstance(node, ast.ClassDef)]
+        namespace = dict(np=np, pn=pn, param=param, hv=hv)
+        exec(compile(ast.Module(body=classes, type_ignores=[]), str(cls.notebook), "exec"), namespace)
+        cls.step_class = namespace["GrassmannStepDemo"]
+
+    def test_visualized_exact_step(self):
+        data = self.step_class.step_data(45, 0.25)
+        np.testing.assert_allclose(data["gradient"], np.sqrt(2)*np.array([-1, 1]), atol=1e-14)
+        np.testing.assert_allclose(data["trial"], np.array([3, 1])/(2*np.sqrt(2)), atol=1e-14)
+        np.testing.assert_allclose(data["q"], np.array([3, 1])/np.sqrt(10), atol=1e-14)
+        np.testing.assert_allclose([data["loss_before"], data["loss_after"]], [1, 1/5], atol=1e-14)
+
+    def test_visualized_step_invariants_and_limits(self):
+        for angle in (-90, -45, 0, 15, 45, 90):
+            for alpha in (0, 0.25, 0.75):
+                d = self.step_class.step_data(angle, alpha)
+                np.testing.assert_allclose(d["u"] @ d["gradient"], 0, atol=1e-14)
+                np.testing.assert_allclose(d["q"] @ d["q"], 1, atol=1e-14)
+                np.testing.assert_allclose(d["q"], d["trial"]/np.linalg.norm(d["trial"]), atol=1e-14)
+                np.testing.assert_allclose(d["trial"] @ d["trial"],
+                                           1+alpha**2*np.linalg.norm(d["gradient"])**2, atol=1e-14)
+                np.testing.assert_allclose(d["loss_after"], 2*np.sin(d["theta_new"])**2, atol=1e-14)
+        d = self.step_class.step_data(90, .25)
+        np.testing.assert_allclose(d["gradient"], 0, atol=1e-14)
+        np.testing.assert_allclose(d["loss_after"], 2, atol=1e-14)
+        d = self.step_class.step_data(15, .75)
+        self.assertGreater(d["loss_after"], d["loss_before"])
+
+    def test_visualization_matches_julia_optimizer_and_plots(self):
+        step = self.jl.seval(r'''
+        (theta, alpha) -> begin
+            U = reshape([cos(theta), sin(theta)], 2, 1)
+            T = reshape([1.0, 0.0], 2, 1)
+            f, grad_f = _ela_gradient_problem(T)
+            grassmann_optimize(f, grad_f, U; t=alpha, max_iter=1, tol=0.0)
+        end
+        ''')
+        for angle, alpha in ((45, .25), (15, .75), (-30, .1)):
+            data = self.step_class.step_data(angle, alpha)
+            result, losses = step(np.deg2rad(angle), alpha)
+            q = np.asarray(result)
+            np.testing.assert_allclose(q @ q.T, np.outer(data["q"], data["q"]), atol=1e-14)
+            np.testing.assert_allclose(list(losses), [data["loss_before"], data["loss_after"]], atol=1e-14)
+        demo = self.step_class()
+        root = pn.panel(demo).get_root()
+        self.assertIsNotNone(root)
+        for angle, alpha in ((0, 0), (90, .75), (15, .75)):
+            demo.param.update(angle_deg=angle, step_size=alpha)
+            geometry = hv.renderer("bokeh").get_plot(demo.geometry())
+            self.assertEqual(geometry.state.frame_width, geometry.state.frame_height)
+            hv.renderer("bokeh").get_plot(demo.objective())
+            self.assertIn("f(q)", demo.summary.object)
 
     def test_directional_derivatives(self):
         self.jl.seval(r'''
