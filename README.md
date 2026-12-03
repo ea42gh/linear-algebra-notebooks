@@ -80,6 +80,12 @@ units, distance identities, unequal-dimension containment, and heatmap/slice
 coordinates at several resolutions.
 It also constructs the Panel models; full notebook execution is a separate check.
 
+Run `python bin/check_principal_angles_course.py` for the computational bridge.
+It executes the displayed Python and Julia snippets and checks retained ranks,
+full-space projector agreement, small and right angles, PCA metric units and
+basis invariance, reproducible slider comparisons, and diagnostic plot models.
+These checks also run in the integration smoke target.
+
 Run `python bin/check_julia_magic.py` in the course environment to check the
 Julia/IPython display bridge. These tests use actual Julia calls and capture
 the resulting IPython MIME output; they also run in the integration smoke check.
