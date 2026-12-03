@@ -7,6 +7,7 @@ import json
 import re
 import time
 import unittest
+from html.parser import HTMLParser
 from pathlib import Path
 
 import holoviews as hv
@@ -15,6 +16,31 @@ import panel as pn
 import param
 from scipy.linalg import qr, subspace_angles, svd
 from sklearn.decomposition import PCA
+
+
+class CodeSnippets(HTMLParser):
+    """Read executable code from the notebook's styled language panels."""
+
+    def __init__(self, language):
+        super().__init__()
+        self.language = language
+        self.active = False
+        self.parts = []
+        self.snippets = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "code" and "language-" + self.language in dict(attrs).get("class", "").split():
+            self.active = True
+            self.parts = []
+
+    def handle_data(self, data):
+        if self.active:
+            self.parts.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "code" and self.active:
+            self.snippets.append("".join(self.parts))
+            self.active = False
 
 
 class PrincipalAngleCourseChecks(unittest.TestCase):
@@ -44,11 +70,16 @@ class PrincipalAngleCourseChecks(unittest.TestCase):
     def snippets(cls, language):
         fence = chr(96) * 3
         pattern = re.escape(fence) + language + r"\n(.*?)" + re.escape(fence)
-        return [
+        fenced = [
             snippet
             for cell in cls.notebook["cells"] if cell["cell_type"] == "markdown"
             for snippet in re.findall(pattern, "".join(cell["source"]), flags=re.S)
         ]
+        parser = CodeSnippets(language)
+        for cell in cls.notebook["cells"]:
+            if cell["cell_type"] == "markdown":
+                parser.feed("".join(cell["source"]))
+        return fenced + parser.snippets
 
     def test_metrics_units_basis_invariance_and_projector_norms(self):
         metrics = self.namespace["principal_angle_metrics"]
