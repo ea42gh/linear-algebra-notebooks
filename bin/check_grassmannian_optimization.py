@@ -3,6 +3,7 @@
 
 import argparse
 import ast
+import base64
 import json
 import unittest
 from pathlib import Path
@@ -28,14 +29,104 @@ class OptimizationChecks(unittest.TestCase):
         jl.seval("using LinearAlgebra, Random")
         jl.seval("function _ela_gradient_problem(T)\n" + definitions + "\nreturn f, grad_f\nend")
         jl.seval(optimizer)
-        pn.extension("katex")
-        hv.extension("bokeh", logo=False)
+        pn.extension("katex", "plotly")
+        hv.extension("bokeh", "plotly", logo=False)
         source = next(s for s in sources if "class GrassmannStepDemo(" in s)
         tree = ast.parse(source)
         classes = [node for node in tree.body if isinstance(node, ast.ClassDef)]
         namespace = dict(np=np, pn=pn, param=param, hv=hv)
         exec(compile(ast.Module(body=classes, type_ignores=[]), str(cls.notebook), "exec"), namespace)
         cls.step_class = namespace["GrassmannStepDemo"]
+        source = next(s for s in sources if "def gradient_projection_figure(" in s)
+        definitions = [node for node in ast.parse(source).body
+                       if isinstance(node, ast.FunctionDef)]
+        exec(compile(ast.Module(body=definitions, type_ignores=[]),
+                     str(cls.notebook), "exec"), namespace)
+        cls.projection_data = staticmethod(namespace["gradient_projection_data"])
+        cls.projection_figure = staticmethod(namespace["gradient_projection_figure"])
+        source = next(s for s in sources if "class PlaneRotationDemo(" in s)
+        definitions = [node for node in ast.parse(source).body
+                       if isinstance(node, (ast.FunctionDef, ast.ClassDef))]
+        exec(compile(ast.Module(body=definitions, type_ignores=[]),
+                     str(cls.notebook), "exec"), namespace)
+        cls.plane_data = staticmethod(namespace["plane_rotation_data"])
+        cls.plane_class = namespace["PlaneRotationDemo"]
+
+
+    def test_gradient_direction_vectors_level_curves_and_plot(self):
+        data = self.projection_data()
+        u, G, R, radial = (data[key] for key in
+                           ("u", "euclidean", "riemannian", "radial"))
+        np.testing.assert_allclose(G, np.array([2, 1])/np.sqrt(2), atol=1e-14)
+        np.testing.assert_allclose(R, np.array([1, -1])/(2*np.sqrt(2)), atol=1e-14)
+        np.testing.assert_allclose(radial, 1.5*u, atol=1e-14)
+        np.testing.assert_allclose(G, R+radial, atol=1e-14)
+        self.assertAlmostEqual(u @ R, 0)
+        self.assertAlmostEqual(data["level"], .75)
+        figure = self.projection_figure()
+        curves = {curve.label: curve for curve in figure.traverse(lambda e: e, [hv.Curve])}
+        for label, expected in (("Euclidean gradient", G), ("Riemannian gradient", R),
+                                ("Radial component (translated)", radial)):
+            curve = curves[label]
+            points = np.column_stack([curve.dimension_values(0), curve.dimension_values(1)])
+            np.testing.assert_allclose(points[1]-points[0], expected, atol=1e-14)
+            np.testing.assert_allclose(points[0], u+R if "translated" in label else u,
+                                       atol=1e-14)
+        for label, weighted in (("Unit circle", False), ("Level curve f=3/4", True)):
+            curve = curves[label]
+            x, y = curve.dimension_values(0), curve.dimension_values(1)
+            np.testing.assert_allclose(x*x+(0.5 if weighted else 1)*y*y,
+                                       .75 if weighted else 1, atol=1e-14)
+        model = hv.renderer("bokeh").get_plot(figure).state
+        self.assertEqual(model.frame_width, model.frame_height)
+
+    def test_plane_rotation_geometry_score_and_gradient(self):
+        for angle in (-90, -45, 0, 23, 60, 90):
+            d = self.plane_data(angle)
+            U, A, n = d["U"], d["A"], d["normal"]
+            np.testing.assert_allclose(U.T @ U, np.eye(2), atol=1e-14)
+            np.testing.assert_allclose(U @ U.T, np.eye(3)-np.outer(n, n), atol=1e-14)
+            np.testing.assert_allclose(U[:, 0], [-6/np.sqrt(61), 5/np.sqrt(61), 0])
+            np.testing.assert_allclose(U.T @ d["gradient"], 0, atol=1e-14)
+            self.assertAlmostEqual(d["score"], (np.trace(A)-n@A@n)/2)
+            h = 1e-5
+            finite_difference = (self.plane_data(angle+np.rad2deg(h))["score"]
+                                 -self.plane_data(angle-np.rad2deg(h))["score"])/(2*h)
+            self.assertAlmostEqual(d["slope"], finite_difference, places=7)
+        initial = self.plane_data(0)
+        self.assertAlmostEqual(initial["score"], 2.5)
+        self.assertAlmostEqual(initial["slope"], np.sqrt(61))
+        self.assertAlmostEqual(np.linalg.norm(initial["gradient"]), np.sqrt(61))
+        self.assertGreater(self.plane_data(1)["score"], initial["score"])
+        self.assertLess(self.plane_data(-1)["score"], initial["score"])
+        self.assertAlmostEqual(self.plane_data(90)["score"], 8/61)
+        plus, minus = (self.plane_data(a)["U"] for a in (90, -90))
+        np.testing.assert_allclose(plus@plus.T, minus@minus.T, atol=1e-14)
+
+    def test_plane_plotly_surface_and_reactive_slider(self):
+        demo = self.plane_class()
+        root = pn.panel(demo).get_root()
+        self.assertIsNotNone(root)
+        camera = dict(eye=dict(x=2., y=-1., z=1.))
+        demo.plot.relayout_data = {"scene.camera": camera}
+        for angle in (35, 0, 90, -90):
+            demo.slider.value = angle
+            self.assertEqual(demo.angle_deg, angle)
+            plot = demo.plot.object
+            surface = plot["data"][0]
+            self.assertEqual(surface["type"], "surface")
+            def values(value):
+                if isinstance(value, dict) and "bdata" in value:
+                    return np.frombuffer(base64.b64decode(value["bdata"]), dtype=value["dtype"])
+                return np.asarray(value).ravel()
+            xyz = np.column_stack([values(surface[c]) for c in ("x", "y", "z")])
+            np.testing.assert_allclose(xyz @ self.plane_data(angle)["normal"], 0, atol=1e-14)
+            self.assertGreater(np.linalg.matrix_rank(xyz), 1)
+            self.assertEqual(plot["layout"]["scene"]["uirevision"], "plane-rotation")
+            self.assertEqual(plot["layout"]["scene"]["aspectmode"], "cube")
+            self.assertEqual(plot["layout"]["scene"]["camera"]["eye"], camera["eye"])
+            self.assertIn(f"{angle:.0f}", demo.info.object)
+            self.assertIn(f'{self.plane_data(angle)["score"]:.3f}', demo.info.object)
 
     def test_visualized_exact_step(self):
         data = self.step_class.step_data(45, 0.25)
