@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="334" viewBox="0 0 800 334" role="img" aria-labelledby="title description">
+  <title id="title">Three coupled lossless LC branches</title>
+  <desc id="description">Three separate closed loops, each with a coil across the top and a capacitor across the bottom. Current arrows point clockwise and the right capacitor plates carry the signed charges. Dashed blue links indicate mutual inductance between every pair of coils. Dotted brown links indicate capacitive coupling between every pair of capacitors. These links indicate couplings in the model; they are not conducting wires.</desc>
+
+  <defs>
+    <g id="lc-loop" fill="none" stroke="#1f2937" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M-8 208 H-62 V116 H-36 a9 9 0 0 1 18 0 a9 9 0 0 1 18 0 a9 9 0 0 1 18 0 a9 9 0 0 1 18 0 H62 V208 H8"/>
+      <path d="M-8 195 V221 M8 195 V221"/>
+      <path d="M56 155 L62 165 L68 155 Z" fill="#1f2937" stroke="none"/>
+      <path d="M19 190 h10 m-5 -5 v10" stroke-width="1.7"/>
+    </g>
+  </defs>
+
+  <rect x="1" y="1" width="798" height="332" rx="12" fill="#fff" stroke="#d7dee5"/>
+
+  <g fill="none" stroke="#1d5f9e" stroke-width="2" stroke-dasharray="7 5" stroke-linecap="round">
+    <path d="M145 91 Q269 22 393 91"/>
+    <path d="M407 91 Q531 22 655 91"/>
+    <path d="M124 91 C154 6 646 6 676 91"/>
+  </g>
+  <g fill="none" stroke="#9a4a14" stroke-width="2.3" stroke-dasharray="1 6" stroke-linecap="round">
+    <path d="M145 245 Q269 293 393 245"/>
+    <path d="M407 245 Q531 293 655 245"/>
+    <path d="M124 245 C154 319 646 319 676 245"/>
+  </g>
+
+  <use href="#lc-loop" x="138"/>
+  <use href="#lc-loop" x="400"/>
+  <use href="#lc-loop" x="662"/>
+
+  <g font-family="system-ui, sans-serif" font-size="17" fill="#1f2937">
+    <g text-anchor="middle">
+      <text x="138" y="102">L₁</text>
+      <text x="400" y="102">L₂</text>
+      <text x="662" y="102">L₃</text>
+      <text x="138" y="164">Branch 1</text>
+      <text x="400" y="164">Branch 2</text>
+      <text x="662" y="164">Branch 3</text>
+      <text x="138" y="239">C₁, q₁</text>
+      <text x="400" y="239">C₂, q₂</text>
+      <text x="662" y="239">C₃, q₃</text>
+    </g>
+    <text x="213" y="162">i₁</text>
+    <text x="475" y="162">i₂</text>
+    <text x="737" y="162">i₃</text>
+    <path d="M143 313 H185" stroke="#1d5f9e" stroke-width="2" stroke-dasharray="7 5"/>
+    <text x="196" y="319" fill="#1d5f9e">Mutual inductance</text>
+    <path d="M444 313 H486" stroke="#9a4a14" stroke-width="2.3" stroke-dasharray="1 6" stroke-linecap="round"/>
+    <text x="497" y="319" fill="#9a4a14">Capacitive coupling</text>
+  </g>
+</svg>
